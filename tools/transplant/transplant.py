@@ -66,6 +66,7 @@ from convert_layout import (  # noqa: E402
     DELTA,
     CorruptInput as ConvertCorrupt,
 )
+from fix_graph_for_bun140 import fix_graph as fix_graph_for_bun140  # noqa: E402
 from probe_assemble import (  # noqa: E402
     download_bun,
     assemble as assemble_binary,
@@ -1348,6 +1349,24 @@ def cmd_all(args) -> int:
     print(f"  hit_count={patch_info['hit_count']}")
     for w in patch_info.get("warnings", []):
         print(f"  warning: {w}")
+
+    # 4b. bun-1.4.0 graph compat (opencode >= 1.19.4: UTF-16 bodies,
+    # Text loader modules, import.meta.require namespace shim)
+    print("== fix-graph (bun-1.4.0 compat) ==")
+    graph_bytes = graph.read_bytes()
+    fixed_graph, fix_info = fix_graph_for_bun140(graph_bytes)
+    if fixed_graph != graph_bytes:
+        fix_info["orig_sha256"] = sha256_file(graph)
+        graph.write_bytes(fixed_graph)
+        fix_info["sha256"] = sha256_file(graph)
+    else:
+        fix_info["changed"] = False
+    report["steps"]["fix_graph"] = fix_info
+    print(
+        f"  changed={fix_info['changed']} utf16={fix_info['utf16_converted']} "
+        f"text={fix_info['text_rewritten']} shim={fix_info['shim_patched']} "
+        f"records={fix_info['records_changed'] if fix_info['changed'] else 0}"
+    )
 
     # 5. assemble (skipped in section mode: revive grafts directly onto android bun)
     print("== assemble ==")
